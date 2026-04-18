@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart POS - ระบบขายหน้าร้าน</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Kanit', sans-serif; background-color: #f1f5f9; }
+        .tab-active { border-bottom: 4px solid #2563eb; color: #2563eb; }
+        .glass-card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade { animation: fadeIn 0.3s ease-out forwards; }
+        input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="min-h-screen pb-12">
+
+    <!-- Header & Status -->
+    <header class="bg-white shadow-md sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <div class="bg-blue-600 p-2 rounded-xl text-white">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
+                </div>
+                <h1 class="text-xl font-bold text-blue-600 hidden md:block">Smart POS Pro</h1>
+            </div>
+            <div class="flex items-center space-x-4">
+                <div id="syncIndicator" class="flex items-center text-xs px-3 py-1 rounded-full bg-amber-100 text-amber-700">
+                    <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse mr-2"></span>
+                    <span id="syncStatus">กำลังเชื่อมต่อ...</span>
+                </div>
+                <button onclick="syncWithServer()" class="p-2 text-gray-500 hover:text-blue-600 transition-colors bg-gray-100 rounded-lg" title="รีเฟรชข้อมูล">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto p-4 md:p-6">
+        
+        <!-- Navigation Tabs -->
+        <div class="flex space-x-8 mb-8 overflow-x-auto no-scrollbar border-b border-gray-200">
+            <button onclick="switchTab('sale')" id="tab-sale" class="pb-3 px-2 tab-active font-semibold whitespace-nowrap">บันทึกการขาย</button>
+            <button onclick="switchTab('summary')" id="tab-summary" class="pb-3 px-2 text-gray-500 font-semibold whitespace-nowrap">สรุปยอดขาย</button>
+            <button onclick="switchTab('history')" id="tab-history" class="pb-3 px-2 text-gray-500 font-semibold whitespace-nowrap">ประวัติ & จัดการ</button>
+            <button onclick="switchTab('setup')" id="tab-setup" class="pb-3 px-2 text-gray-500 font-semibold whitespace-nowrap">ตั้งค่าระบบ</button>
+        </div>
+
+        <!-- Section: Sale Form -->
+        <section id="section-sale" class="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fade">
+            <div class="lg:col-span-4">
+                <div class="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 sticky top-24">
+                    <h2 class="text-lg font-bold text-gray-800 mb-6 flex items-center">
+                        <svg class="w-5 h-5 mr-2 text-blue-500" fill="currentColor" viewBox="0 0 20 20"><path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z"></path></svg>
+                        บันทึกรายการใหม่
+                    </h2>
+                    <form id="saleForm" onsubmit="handleSaleSubmit(event)" class="space-y-5">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-600 mb-1.5">เลือกสินค้า</label>
+                            <select id="productSelect" required onchange="autoFillPrice()" class="w-full p-4 border-gray-200 border rounded-2xl bg-gray-50 focus:ring-2 focus:ring-blue-500 outline-none transition-all appearance-none cursor-pointer">
+                                <option value="">-- เลือกรายการสินค้า --</option>
+                                <option value="469|ไก่สับ/ตัว">469 ไก่สับ/ตัว</option>
+                                <option value="469|ไก่รวม">469 ไก่รวม</option>
+                                <option value="569|ลาบหมู">569 ลาบหมู</option>
+                                <option value="669|เนื้อ">669 เนื้อ</option>
+                                <option value="669|ปีกไก่รวน">669 ปีกไก่รวน</option>
+                                <option value="30|ขนมจีน">30 ขนมจีน</option>
+                            </select>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-600 mb-1.5">ราคา (บาท)</label>
+                                <input type="number" id="priceInput" step="0.01" required placeholder="0.00" class="w-full p-4 border-gray-200 border rounded-2xl bg-white focus:ring-2 focus:ring-blue-500 outline-none font-bold text-blue-600">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-600 mb-1.5">จำนวน</label>
+                                <input type="number" id="quantityInput" min="1" value="1" required class="w-full p-4 border-gray-200 border rounded-2xl bg-white focus:ring-2 focus:ring-blue-500 outline-none font-bold">
+                            </div>
+                        </div>
+                        <div id="quickTotalDisplay" class="text-right text-xs text-gray-400 py-1 font-medium">รวมเป็นเงิน: ฿0.00</div>
+                        <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-2xl transition-all shadow-lg shadow-blue-200 active:scale-95 text-lg">
+                            บันทึกการขาย
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="lg:col-span-8 space-y-6">
+                <!-- Real-time Stats -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div class="bg-blue-600 p-5 rounded-3xl text-white shadow-blue-100 shadow-xl">
+                        <p class="text-blue-100 text-xs font-medium mb-1">ยอดรวมวันนี้</p>
+                        <p id="stat-revenue" class="text-2xl font-bold">฿0.00</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm">
+                        <p class="text-gray-400 text-xs font-medium mb-1">จำนวนชิ้น</p>
+                        <p id="stat-items" class="text-2xl font-bold text-gray-800">0</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm">
+                        <p class="text-gray-400 text-xs font-medium mb-1">ออเดอร์</p>
+                        <p id="stat-orders" class="text-2xl font-bold text-gray-800">0</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm">
+                        <p class="text-gray-400 text-xs font-medium mb-1">เฉลี่ยต่อบิล</p>
+                        <p id="stat-avg" class="text-2xl font-bold text-gray-800">฿0</p>
+                    </div>
+                </div>
+
+                <!-- Recent Sales Table -->
+                <div class="bg-white p-6 rounded-3xl shadow-sm border border-gray-100">
+                    <h3 class="font-bold text-gray-700 mb-4">รายการล่าสุดวันนี้</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead>
+                                <tr class="text-left text-gray-400 text-xs uppercase tracking-wider border-b">
+                                    <th class="pb-3 px-2">เวลา</th>
+                                    <th class="pb-3 px-2">สินค้า</th>
+                                    <th class="pb-3 px-2 text-right">จำนวน</th>
+                                    <th class="pb-3 px-2 text-right">รวมเป็นเงิน</th>
+                                </tr>
+                            </thead>
+                            <tbody id="todaySalesBody" class="divide-y divide-gray-50 text-sm">
+                                <tr><td colspan="4" class="py-8 text-center text-gray-400 italic">กำลังโหลดข้อมูล...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section: Full Summary -->
+        <section id="section-summary" class="hidden animate-fade">
+            <div class="bg-white p-8 rounded-3xl shadow-sm border border-gray-100">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+                    <div>
+                        <h2 class="text-2xl font-bold text-gray-800">สรุปยอดขายแยกตามสินค้า</h2>
+                        <p class="text-gray-500 text-sm mt-1">ข้อมูลสรุปสะสมทั้งหมดในระบบ</p>
+                    </div>
+                    <button onclick="exportToCSV()" class="bg-green-600 hover:bg-green-700 text-white px-6 py-3 rounded-2xl flex items-center shadow-lg shadow-green-100 transition-all font-bold">
+                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        ส่งออกรายงาน (CSV)
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto rounded-2xl border border-gray-100">
+                    <table class="w-full text-left">
+                        <thead class="bg-gray-50 text-gray-500 text-xs uppercase">
+                            <tr>
+                                <th class="px-6 py-4">รหัส</th>
+                                <th class="px-6 py-4">ชื่อสินค้า</th>
+                                <th class="px-6 py-4 text-right">จำนวนขายรวม</th>
+                                <th class="px-6 py-4 text-right">จำนวนครั้ง</th>
+                                <th class="px-6 py-4 text-right">ยอดรวมสุทธิ (฿)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="summaryTableBody" class="divide-y divide-gray-100"></tbody>
+                        <tfoot class="bg-blue-50 font-bold text-blue-900">
+                            <tr>
+                                <td colspan="2" class="px-6 py-4 text-right uppercase text-xs">รวมสุทธิ</td>
+                                <td id="totalSumQty" class="px-6 py-4 text-right">0</td>
+                                <td id="totalSumCount" class="px-6 py-4 text-right">0</td>
+                                <td id="totalSumAmount" class="px-6 py-4 text-right text-lg">฿0.00</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section: History -->
+        <section id="section-history" class="hidden animate-fade">
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-gray-100">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+                    <h2 class="text-xl font-bold text-gray-800">ประวัติการทำรายการ</h2>
+                    <input type="date" id="historyDateFilter" onchange="renderHistory()" class="p-2 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead class="bg-gray-50 text-gray-500 text-xs uppercase">
+                            <tr>
+                                <th class="px-4 py-3">วัน/เวลา</th>
+                                <th class="px-4 py-3">รายการ</th>
+                                <th class="px-4 py-3 text-right">ราคา</th>
+                                <th class="px-4 py-3 text-right">จำนวน</th>
+                                <th class="px-4 py-3 text-right">รวม (฿)</th>
+                                <th class="px-4 py-3 text-center">จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyTableBody" class="divide-y divide-gray-50 text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section: Setup -->
+        <section id="section-setup" class="hidden animate-fade">
+            <div class="max-w-3xl mx-auto bg-white p-8 rounded-3xl shadow-sm border border-gray-100">
+                <h2 class="text-xl font-bold text-gray-800 mb-6 flex items-center">
+                    <svg class="w-6 h-6 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path></svg>
+                    การเชื่อมต่อระบบ
+                </h2>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-2">https://script.google.com/macros/s/AKfycbweT5_ux6X84qD8N_Ruxbd2yEbJuReTxDuwEv5nVoRjlV6o5lFzbXY6SEulndhySj1l/exec</label>
+                        <input type="text" id="scriptUrl" class="w-full p-4 border rounded-2xl bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-mono text-xs">
+                    </div>
+                    <button onclick="saveSetup()" class="w-full bg-gray-900 hover:bg-black text-white font-bold py-4 rounded-2xl transition-all">
+                        บันทึกการตั้งค่า
+                    </button>
+                    <p class="text-center text-xs text-gray-400 mt-4">เชื่อมต่อกับ Google Sheet สำเร็จแล้ว</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-10 left-1/2 transform -translate-x-1/2 z-[60] hidden transition-all duration-300">
+        <div class="bg-gray-900 text-white px-8 py-4 rounded-3xl shadow-2xl flex items-center space-x-3">
+            <span id="toastIcon"></span>
+            <span id="toastMessage" class="font-medium"></span>
+        </div>
+    </div>
+
+    <!-- Edit Modal -->
+    <div id="editModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl p-8 shadow-2xl">
+            <h3 class="text-xl font-bold mb-6">แก้ไขรายการ</h3>
+            <div class="space-y-4">
+                <input type="hidden" id="editIndex">
+                <div>
+                    <label class="block text-sm font-medium mb-1 text-gray-500">ราคา (บาท)</label>
+                    <input type="number" id="editPrice" class="w-full p-4 border rounded-2xl bg-gray-50 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1 text-gray-500">จำนวน</label>
+                    <input type="number" id="editQty" class="w-full p-4 border rounded-2xl bg-gray-50 outline-none">
+                </div>
+                <div class="flex space-x-3 pt-4">
+                    <button onclick="closeEditModal()" class="flex-1 py-4 bg-gray-100 rounded-2xl font-bold text-gray-600">ยกเลิก</button>
+                    <button onclick="saveEdit()" class="flex-1 py-4 bg-blue-600 rounded-2xl font-bold text-white">บันทึก</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // อัปเดต URL ของคุณเป็นค่าเริ่มต้นแล้วที่นี่
+        const DEFAULT_URL = '/api/transactions';
+        
+        let transactions = [];
+        let scriptUrl = DEFAULT_URL;
+
+        window.onload = () => {
+            document.getElementById('scriptUrl').value = scriptUrl;
+            loadFromLocal();
+            updateConnectionUI();
+            
+            document.getElementById('priceInput').addEventListener('input', calculateLiveTotal);
+            document.getElementById('quantityInput').addEventListener('input', calculateLiveTotal);
+
+            if (scriptUrl) {
+                syncWithServer();
+                setInterval(() => syncWithServer(false), 60000); 
+            }
+        };
+
+        function switchTab(tabId) {
+            ['sale', 'summary', 'history', 'setup'].forEach(t => {
+                document.getElementById(`section-${t}`).classList.add('hidden');
+                document.getElementById(`tab-${t}`).classList.remove('tab-active', 'text-blue-600');
+            });
+            document.getElementById(`section-${tabId}`).classList.remove('hidden');
+            document.getElementById(`tab-${tabId}`).classList.add('tab-active', 'text-blue-600');
+        }
+
+        function autoFillPrice() {
+            const val = document.getElementById('productSelect').value;
+            if (val) {
+                const [price] = val.split('|');
+                document.getElementById('priceInput').value = price;
+                calculateLiveTotal();
+            }
+        }
+
+        function calculateLiveTotal() {
+            const p = parseFloat(document.getElementById('priceInput').value) || 0;
+            const q = parseInt(document.getElementById('quantityInput').value) || 0;
+            document.getElementById('quickTotalDisplay').innerText = `รวมเป็นเงิน: ฿${(p * q).toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+        }
+
+        function saveSetup() {
+            scriptUrl = document.getElementById('scriptUrl').value.trim();
+            updateConnectionUI();
+            syncWithServer();
+            showToast('อัปเดตปลายทาง API สำเร็จ', '⚙️');
+        }
+
+        function updateConnectionUI() {
+            const status = document.getElementById('syncStatus');
+            const indicator = document.getElementById('syncIndicator');
+            if (scriptUrl) {
+                status.innerText = 'เชื่อมต่อสำเร็จ';
+                indicator.className = 'flex items-center text-xs px-3 py-1 rounded-full bg-green-100 text-green-700';
+            } else {
+                status.innerText = 'ยังไม่เชื่อมต่อ';
+                indicator.className = 'flex items-center text-xs px-3 py-1 rounded-full bg-amber-100 text-amber-700';
+            }
+        }
+
+        async function handleSaleSubmit(e) {
+            e.preventDefault();
+            const prod = document.getElementById('productSelect').value.split('|');
+            const price = parseFloat(document.getElementById('priceInput').value);
+            const qty = parseInt(document.getElementById('quantityInput').value);
+            
+            const tx = {
+                id: prod[0], name: prod[1], price: price, qty: qty, total: price * qty,
+                date: new Date().toISOString().split('T')[0],
+                timestamp: new Date().toLocaleTimeString('th-TH')
+            };
+
+            transactions.unshift(tx);
+            saveToLocal();
+            renderUI();
+            
+            if (scriptUrl) {
+                try {
+                    const res = await fetch(scriptUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(tx)
+                    });
+                    if (!res.ok) throw new Error('save failed');
+                    showToast('บันทึกการขายสำเร็จ', '✅');
+                } catch (err) {
+                    showToast('บันทึกในเครื่องแล้ว (คิวออฟไลน์)', '⚠️');
+                }
+            }
+            e.target.reset();
+            document.getElementById('quantityInput').value = 1;
+            calculateLiveTotal();
+        }
+
+        async function syncWithServer(showIndicator = true) {
+            if (!scriptUrl) return;
+            if (showIndicator) showToast('กำลังอัปเดตข้อมูล...', '🔄');
+            try {
+                const res = await fetch(scriptUrl);
+                const data = await res.json();
+                if (Array.isArray(data)) {
+                    transactions = data.map(r => ({
+                        id: r.id || r.ProductID,
+                        name: r.name || r.ProductName,
+                        price: parseFloat(r.price || r.Price),
+                        qty: parseInt(r.qty || r.Quantity),
+                        total: parseFloat(r.total || r.Total),
+                        date: r.date || r.Date,
+                        timestamp: (r.timestamp || r.Timestamp || '').includes(' ') ? (r.timestamp || r.Timestamp).split(' ')[1] : (r.timestamp || r.Timestamp)
+                    })).reverse();
+                    renderUI();
+                    saveToLocal();
+                }
+            } catch (e) { console.error('Sync error:', e); }
+        }
+
+        function renderUI() {
+            updateStats();
+            renderTodaySales();
+            renderSummary();
+            renderHistory();
+        }
+
+        function updateStats() {
+            const today = new Date().toISOString().split('T')[0];
+            const todayTxs = transactions.filter(t => t.date === today);
+            let rev = 0, items = 0;
+            todayTxs.forEach(t => { rev += t.total; items += t.qty; });
+            document.getElementById('stat-revenue').innerText = `฿${rev.toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+            document.getElementById('stat-items').innerText = items;
+            document.getElementById('stat-orders').innerText = todayTxs.length;
+            document.getElementById('stat-avg').innerText = `฿${todayTxs.length ? (rev/todayTxs.length).toLocaleString(undefined, {maximumFractionDigits:0}) : 0}`;
+        }
+
+        function renderTodaySales() {
+            const today = new Date().toISOString().split('T')[0];
+            const rows = transactions.filter(t => t.date === today).slice(0, 10);
+            const body = document.getElementById('todaySalesBody');
+            if (!rows.length) {
+                body.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-gray-400 italic">ไม่มีรายการวันนี้</td></tr>';
+                return;
+            }
+            body.innerHTML = rows.map(t => `
+                <tr class="animate-fade">
+                    <td class="py-4 px-2 text-gray-400 font-mono text-xs">${t.timestamp}</td>
+                    <td class="py-4 px-2 font-medium text-gray-700">${t.name}</td>
+                    <td class="py-4 px-2 text-right">${t.qty}</td>
+                    <td class="py-4 px-2 text-right font-bold text-blue-600">฿${t.total.toLocaleString()}</td>
+                </tr>`).join('');
+        }
+
+        function renderSummary() {
+            const agg = {};
+            transactions.forEach(t => {
+                const key = `${t.id}-${t.name}`;
+                if (!agg[key]) agg[key] = { id: t.id, name: t.name, qty: 0, count: 0, total: 0 };
+                agg[key].qty += t.qty; agg[key].count++; agg[key].total += t.total;
+            });
+            const body = document.getElementById('summaryTableBody');
+            let tQ = 0, tC = 0, tA = 0;
+            body.innerHTML = Object.values(agg).sort((a,b) => b.total - a.total).map(i => {
+                tQ += i.qty; tC += i.count; tA += i.total;
+                return `<tr>
+                    <td class="px-6 py-4 font-mono text-gray-400 text-xs">${i.id}</td>
+                    <td class="px-6 py-4 font-semibold text-gray-700">${i.name}</td>
+                    <td class="px-6 py-4 text-right">${i.qty.toLocaleString()}</td>
+                    <td class="px-6 py-4 text-right">${i.count.toLocaleString()}</td>
+                    <td class="px-6 py-4 text-right font-bold text-gray-800">฿${i.total.toLocaleString()}</td>
+                </tr>`;
+            }).join('');
+            document.getElementById('totalSumQty').innerText = tQ.toLocaleString();
+            document.getElementById('totalSumCount').innerText = tC.toLocaleString();
+            document.getElementById('totalSumAmount').innerText = `฿${tA.toLocaleString()}`;
+        }
+
+        function renderHistory() {
+            const body = document.getElementById('historyTableBody');
+            const filter = document.getElementById('historyDateFilter').value;
+            const list = filter ? transactions.filter(t => t.date === filter) : transactions;
+            body.innerHTML = list.map((t) => {
+                const i = transactions.indexOf(t);
+                return `
+                <tr class="hover:bg-gray-50">
+                    <td class="px-4 py-4 text-gray-400 font-mono text-xs">${t.date} <span class="text-blue-500">${t.timestamp}</span></td>
+                    <td class="px-4 py-4 font-medium">${t.name}</td>
+                    <td class="px-4 py-4 text-right">฿${t.price}</td>
+                    <td class="px-4 py-4 text-right">${t.qty}</td>
+                    <td class="px-4 py-4 text-right font-bold">฿${t.total}</td>
+                    <td class="px-4 py-4 text-center">
+                        <div class="flex justify-center gap-2">
+                            <button onclick="openEdit(${i})" class="p-2 text-blue-600 bg-blue-50 rounded-lg">แก้ไข</button>
+                            <button onclick="deleteTx(${i})" class="p-2 text-red-600 bg-red-50 rounded-lg">ลบ</button>
+                        </div>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        function openEdit(idx) {
+            const t = transactions[idx];
+            document.getElementById('editIndex').value = idx;
+            document.getElementById('editPrice').value = t.price;
+            document.getElementById('editQty').value = t.qty;
+            document.getElementById('editModal').classList.remove('hidden');
+        }
+        function closeEditModal() { document.getElementById('editModal').classList.add('hidden'); }
+        async function saveEdit() {
+            const idx = document.getElementById('editIndex').value;
+            const p = parseFloat(document.getElementById('editPrice').value);
+            const q = parseInt(document.getElementById('editQty').value);
+            const updated = { ...transactions[idx], price: p, qty: q, total: p * q };
+            try {
+                const res = await fetch(`${scriptUrl}/${idx}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(updated)
+                });
+                if (!res.ok) throw new Error('update failed');
+                transactions[idx] = updated;
+                saveToLocal(); renderUI(); closeEditModal();
+                showToast('แก้ไขรายการสำเร็จ', '✅');
+            } catch (error) {
+                showToast('แก้ไขไม่สำเร็จ กรุณาลองใหม่', '⚠️');
+            }
+        }
+
+
+        async function deleteTx(idx) {
+            if (!confirm('ยืนยันการลบรายการนี้?')) return;
+            try {
+                const res = await fetch(`${scriptUrl}/${idx}`, { method: 'DELETE' });
+                if (!res.ok && res.status !== 204) throw new Error('delete failed');
+                transactions.splice(idx, 1);
+                saveToLocal();
+                renderUI();
+                showToast('ลบรายการสำเร็จ', '🗑️');
+            } catch (error) {
+                showToast('ลบไม่สำเร็จ กรุณาลองใหม่', '⚠️');
+            }
+        }
+
+        function saveToLocal() { localStorage.setItem('smart_pos_txs', JSON.stringify(transactions)); }
+        function loadFromLocal() { 
+            const s = localStorage.getItem('smart_pos_txs'); 
+            if(s) { transactions = JSON.parse(s); renderUI(); }
+        }
+        function showToast(m, i) {
+            const t = document.getElementById('toast');
+            document.getElementById('toastIcon').innerText = i;
+            document.getElementById('toastMessage').innerText = m;
+            t.classList.remove('hidden');
+            setTimeout(() => t.classList.add('hidden'), 3000);
+        }
+        function exportToCSV() {
+            let csv = "\uFEFFรหัส,ชื่อ,ราคา,จำนวน,รวม,วันที่,เวลา\n";
+            transactions.forEach(t => csv += `${t.id},${t.name},${t.price},${t.qty},${t.total},${t.date},${t.timestamp}\n`);
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `POS_Report.csv`;
+            link.click();
+        }
+    </script>
+</body>
+</html>
